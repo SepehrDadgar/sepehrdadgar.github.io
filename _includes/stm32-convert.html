@@ -1,0 +1,108 @@
+{% raw %}
+<div class="cv">
+<style>
+.cv{margin:1.5em 0}
+.cv select,.cv textarea,.cv pre{font:inherit;color:inherit;background:transparent;border:1px solid rgba(128,128,128,.6);box-sizing:border-box}
+.cv textarea,.cv pre{width:100%;font-family:monospace;font-size:12.5px;padding:.5em;margin:.4em 0;white-space:pre;overflow-x:auto;min-height:9em}
+.cv li{margin:.3em 0}
+.cv .m{font-weight:bold}
+.cv .tb{overflow-x:auto}
+.cv table{border-collapse:collapse;font-size:.85em;min-width:560px}
+.cv td,.cv th{border:1px solid rgba(128,128,128,.4);padding:.3em .5em;text-align:left;vertical-align:top}
+.cv .hl{background:rgba(128,128,128,.18)}
+</style>
+<label>from <select id="cv-s"><option value="f0">STM32F0</option><option value="f1">STM32F1 (blue pill)</option><option value="f4">STM32F4</option></select></label>
+<label>to <select id="cv-d"><option value="f1" selected>STM32F1 (blue pill)</option><option value="f0">STM32F0</option><option value="f4">STM32F4</option></select></label>
+<textarea id="cv-in" spellcheck="false">#include "stm32f0xx.h"
+RCC->AHBENR |= RCC_AHBENR_GPIOAEN;
+GPIOA->MODER |= (1 << (5*2));
+GPIOA->MODER |= (2 << (2*2));
+GPIOA->AFR[0] |= (1 << (2*4));
+GPIOA->BSRR = (1 << 5);
+while(!(USART2->ISR & USART_ISR_TXE));
+USART2->TDR = 'A';</textarea>
+<pre id="cv-out"></pre>
+<ul id="cv-notes"></ul>
+<div class="tb"><table id="cv-tab"></table></div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},S=$("cv-s"),D=$("cv-d"),IN=$("cv-in");
+var NB={"in":"0x4","out":"0x2","af":"0xA","an":"0x0"},MV={"in":0,"out":1,af:2,an:3};
+var NBT={"in":"input floating","out":"output push-pull 2 MHz",af:"alternate function push-pull 2 MHz",an:"analog"};
+function nib(v){var c=v>>2,m=v&3;if(m==0)return c==0?"an":"in";return c<2?"out":"af"}
+function gen(d,p,pin,mode){if(d=="f1"){var r=pin<8?"CRL":"CRH",s=(pin%8)*4;return"GPIO"+p+"->"+r+" = (GPIO"+p+"->"+r+" & ~(0xFu << "+s+")) | ("+NB[mode]+"u << "+s+");"}
+var s2=pin*2;return"GPIO"+p+"->MODER = (GPIO"+p+"->MODER & ~(3u << "+s2+")) | ("+MV[mode]+"u << "+s2+");"}
+var RW=[
+function(l,s,d){if(!/#include\s*"stm32/.test(l))return null;return{o:['#include "stm32'+d+'xx.h"'],n:[{t:"also define your exact device (F103: STM32F103xB) before this include, or in the compiler flags."}]}},
+function(l,s,d){var m=l.match(/RCC->(AHBENR|AHB1ENR|APB2ENR)\s*\|=\s*(.*);/);if(!m||!/(GPIO|IOP)[A-K]EN/.test(m[2]))return null;
+var parts=m[2].split("|").map(function(x){return x.trim()}),g=[],o=[];
+parts.forEach(function(x){var q=x.match(/(?:GPIO|IOP)([A-K])EN/);q?g.push(q[1]):o.push(x)});
+var reg={f0:"AHBENR",f1:"APB2ENR",f4:"AHB1ENR"}[d],nb=g.map(function(x){return"RCC_"+reg+"_"+(d=="f1"?"IOP":"GPIO")+x+"EN"}).join(" | "),out=["RCC->"+reg+" |= "+nb+";"],n=[{t:"gpio clock gate: "+reg+" on this family."}];
+if(o.length){out.push("// left over, check which RCC register these bits live in: "+o.join(" | "));n.push({m:1,t:"other clock bits on that line were not moved: "+o.join(", ")})}
+return{o:out,n:n}},
+function(l,s,d){var m,p,pin,mode;
+if(s!="f1"){if(m=l.match(/GPIO([A-K])->MODER\s*(?:\|=|=)\s*\(?\s*(\d+)U?\s*<<\s*\(?\s*(\d+)\s*(\*\s*2)?/)){p=m[1];mode=["in","out","af","an"][+m[2]];pin=m[4]?+m[3]:+m[3]/2}
+else if(m=l.match(/GPIO([A-K])->MODER\s*\|=\s*GPIO_MODER_MODE(?:R)?(\d+)_([01])/)){p=m[1];pin=+m[2];mode=m[3]=="0"?"out":"af"}}
+else{if(m=l.match(/GPIO([A-K])->CR([LH])\s*(?:\|=|=)\s*\(?\s*(0x[0-9a-fA-F]|\d+)U?\s*<<\s*\(?\s*(\d+)\s*(\*\s*4)?/)){p=m[1];mode=nib(Number(m[3]));pin=(m[5]?+m[4]:+m[4]/4)+(m[2]=="H"?8:0)}
+else if(m=l.match(/GPIO([A-K])->CR[LH]\s*\|=\s*GPIO_CR[LH]_MODE(\d+)_[01]/)){p=m[1];pin=+m[2];mode="out"}}
+if(p===undefined)return null;
+var n=[];if(d=="f1")n.push({t:"P"+p+pin+": nibble "+NB[mode]+" = "+NBT[mode]+". speed, open-drain and pull live inside this nibble on F1."});
+if(mode=="af"&&d!="f1")n.push({m:1,t:"P"+p+pin+" needs its AFR value too: look up its AF number in the datasheet alternate function table."});
+if(mode=="af"&&d=="f1")n.push({t:"on F1 the function is fixed per pin (use the pin lookup above); only remapped functions need AFIO->MAPR."});
+return{o:[gen(d,p,pin,mode)],n:n}},
+function(l,s,d){if(!/->(MODER|CRL|CRH)\s*&=/.test(l))return null;return{o:["// "+l.trim()+"  (not needed: the read-modify-write line above/below already clears the field)"],n:[]}},
+function(l,s,d){if(d!="f1"||!/->(OTYPER|OSPEEDR|PUPDR)\b/.test(l))return null;return{o:["// "+l.trim()],n:[{m:1,t:"F1 has no OTYPER/OSPEEDR/PUPDR. open-drain and speed are in the CRL/CRH nibble; for an input pull, set nibble 0x8 and write ODR (1 = pull-up, 0 = pull-down)."}]}},
+function(l,s,d){if(d!="f1"||!/->AFR/.test(l))return null;return{o:["// "+l.trim()],n:[{m:1,t:"F1 has no AFR. alternate function = nibble 0xA/0xB in CRL/CRH; default pin functions are fixed, remaps use AFIO->MAPR."}]}},
+function(l,s,d){if(d=="f1"||!/AFIO->MAPR/.test(l))return null;return{o:["// "+l.trim()],n:[{m:1,t:"AFIO->MAPR is F1 only. on this family pick the pin with AFR."}]}},
+function(l,s,d){if(!/USART\d?->|USART_[IC]?S?R?_?/.test(l)||!/USART\d->/.test(l))return null;var r=l,a=/->DR\s*=(?!=)/.test(l);
+if(d=="f0"&&s!="f0"){r=r.replace(/->SR\b/,"->ISR").replace(/USART_SR_/g,"USART_ISR_").replace(/->DR\b/,a?"->TDR":"->RDR")}
+else if(d!="f0"&&s=="f0"){if(/->ICR/.test(l))return{o:["// "+l.trim()],n:[{m:1,t:"no ICR on F1/F4: flags clear by reading SR then DR (TC: write 0)."}]};r=r.replace(/->ISR\b/,"->SR").replace(/USART_ISR_/g,"USART_SR_").replace(/->(TDR|RDR)\b/,"->DR")}
+return r==l?null:{o:[r],n:[{t:"usart status and data registers renamed (ISR/TDR/RDR on F0, SR/DR on F1 and F4)."}]}}
+];
+var SUB={f1:[[/SYSCFG->/g,"AFIO->"],[/SYSCFG(?:COMP)?EN/g,"AFIOEN"]],f0:[[/AFIO->/g,"SYSCFG->"],[/AFIOEN|SYSCFGEN/g,"SYSCFGCOMPEN"]],f4:[[/AFIO->/g,"SYSCFG->"],[/AFIOEN|SYSCFGCOMPEN/g,"SYSCFGEN"]]};
+var NOTES=[
+function(l,s,d){var m=l.match(/EXTI(\d+_\d+|\d)_IRQ(?:n|Handler)/);if(!m)return;var f0=["0_1","2_3","4_15"].indexOf(m[1])>=0;if((d=="f0")==f0)return;return{m:1,t:d=="f0"?"F0 groups exti lines: EXTI0_1, EXTI2_3, EXTI4_15. pick the group holding your line.":"F1/F4 have EXTI0..EXTI4 separately, then EXTI9_5 and EXTI15_10. rename the irq and the handler."}},
+function(l,s,d){return d=="f1"&&/TIM(6|7|1[4-7])\b/.test(l)?{m:1,t:"the F103C8 has TIM1 to TIM4 only. use TIM2/3/4, or TIM1 (advanced: PWM output also needs BDTR MOE)."}:null},
+function(l,s,d){return d=="f0"&&/TIM[245]\b/.test(l)?{m:1,t:"not every F0 has TIM2/TIM4 (F030 has TIM1, 3, 6, 14 to 17). check your part."}:null},
+function(l,s,d){return/\bADC\d?->/.test(l)?{m:1,t:"adc registers differ: F0 uses CHSELR and ISR, F1 and F4 use SQRx and CR2. rewrite it from the adc chapter."}:null},
+function(l,s,d){return/\bI2C\d->/.test(l)&&(s=="f0"||d=="f0")?{m:1,t:"F0 i2c (TIMINGR, ISR, TXDR) is a different peripheral from F1/F4 i2c (CCR, TRISE, SR1, SR2, DR)."}:null},
+function(l,s,d){return/\bSPI\d->/.test(l)&&(s=="f0"||d=="f0")?{m:1,t:"F0 spi has CR2.DS and FRXTH for data size and fifo; F1/F4 use CR1.DFF (8 or 16 bit)."}:null},
+function(l,s,d){return/DMA\d_(Channel|Stream)/.test(l)&&(s=="f4"||d=="f4")?{m:1,t:"F4 dma uses streams plus channel select; F0/F1 use fixed channels."}:null},
+function(l,s,d){return d=="f1"&&/RCC->(CFGR|CR2)|PLLMUL|HSI48/.test(l)?{m:1,t:"clock tree differs. F103: pll x2 to x16 from hse or hsi/2, 72 MHz max, apb1 at most 36 MHz."}:null},
+function(l,s,d){return d=="f1"&&/FLASH->ACR/.test(l)?{t:"F103 flash wait states: 0 up to 24 MHz, 1 up to 48, 2 up to 72."}:null},
+function(l,s,d){return/USART\d->BRR/.test(l)?{t:"brr = fclk / baud on all three, but fclk differs: check the usart's bus and its speed."}:null},
+function(l,s,d){return d=="f1"&&/GPIO[D-K]->/.test(l)?{m:1,t:"F103C8T6 only brings out ports A, B, C and D (PD0, PD1)."}:null},
+function(l,s,d){return d=="f4"&&/->BRR\b/.test(l)&&/GPIO/.test(l)?{m:1,t:"F4 gpio has no BRR: use BSRR with the bit shifted left by 16."}:null}
+];
+function run(){var s=S.value,d=D.value,ln=IN.value.split("\n"),out=[],nt=[];
+ln.forEach(function(l,i){var o=[l],n=[];
+if(s!=d){for(var k=0;k<RW.length;k++){var r=RW[k](l,s,d);if(r){o=r.o;n=r.n;break}}
+o=o.map(function(x){var y=x;SUB[d].forEach(function(p){y=y.replace(p[0],p[1])});if(y!=x)n.push({t:"renamed the syscfg/afio bits for this family."});return y});
+NOTES.forEach(function(f){var r=f(l,s,d);if(r)n.push(r)});
+if(d=="f4"){o=o.map(function(x){var m=x.match(/GPIO([A-K])->BRR\s*=\s*\(?\s*1U?\s*<<\s*(\d+)/);return m?"GPIO"+m[1]+"->BSRR = (1u << "+(+m[2]+16)+");":x})}}
+out=out.concat(o);n.forEach(function(x){nt.push([i+1,x])})});
+$("cv-out").textContent=out.join("\n");
+$("cv-notes").innerHTML=nt.map(function(a){return"<li"+(a[1].m?' class="m"':"")+">line "+a[0]+(a[1].m?" (check by hand)":"")+": "+a[1].t+"</li>"}).join("")||"<li>nothing to convert for this pair.</li>";
+tab()}
+var ROWS=[["gpio clock enable","RCC->AHBENR GPIOxEN","RCC->APB2ENR IOPxEN","RCC->AHB1ENR GPIOxEN"],
+["pin mode","MODER, 2 bits per pin","CRL (pins 0-7) / CRH (8-15), 4 bits per pin","MODER, 2 bits per pin"],
+["type, speed, pull","OTYPER, OSPEEDR, PUPDR","inside the CNF/MODE nibble; input pull set via ODR","OTYPER, OSPEEDR, PUPDR"],
+["alternate function","AFR[0], AFR[1]","fixed per pin; AFIO->MAPR remaps","AFR[0], AFR[1]"],
+["set / reset a pin","BSRR, BRR","BSRR, BRR","BSRR only (reset = bit << 16)"],
+["read / write","IDR, ODR","IDR, ODR","IDR, ODR"],
+["usart flags and data","ISR, TDR, RDR","SR, DR","SR, DR"],
+["usart flag clear","ICR","read SR then DR","read SR then DR"],
+["exti pin select","SYSCFG->EXTICR","AFIO->EXTICR","SYSCFG->EXTICR"],
+["exti irqs","EXTI0_1, 2_3, 4_15","EXTI0..4, 9_5, 15_10","EXTI0..4, 9_5, 15_10"],
+["clock after reset","8 MHz hsi","8 MHz hsi","16 MHz hsi"],
+["max clock","48 MHz","72 MHz","84 to 180 MHz by part"],
+["core","cortex-m0","cortex-m3","cortex-m4f"],
+["cmsis header","stm32f0xx.h","stm32f1xx.h","stm32f4xx.h"]];
+function tab(){var c=["f0","f1","f4"],h="<tr><th></th>"+c.map(function(x){return"<th"+((x==S.value||x==D.value)?' class="hl"':"")+">"+x.toUpperCase().replace("F","STM32F")+"</th>"}).join("")+"</tr>";
+ROWS.forEach(function(r){h+="<tr><td>"+r[0]+"</td>"+[1,2,3].map(function(i){return"<td"+((c[i-1]==S.value||c[i-1]==D.value)?' class="hl"':"")+">"+r[i]+"</td>"}).join("")+"</tr>"});
+$("cv-tab").innerHTML=h}
+S.onchange=D.onchange=IN.oninput=run;run();
+})();
+</script>
+</div>
+{% endraw %}
