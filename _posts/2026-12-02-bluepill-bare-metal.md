@@ -36,7 +36,7 @@ three documents matter, in this order:
 
 use the search box under the 3d model for step one: type `pa9` or `usart1` and it shows the functions on that pin. then open the datasheet at the same row.
 
-## the f0 course on an f1: what changes
+## the f0 course on an f1
 
 the course will not run unchanged. the core is different (m0 vs m3), but what actually breaks your code is the peripherals:
 
