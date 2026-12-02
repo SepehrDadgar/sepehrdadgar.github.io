@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "bare metal on a blue pill, following an stm32f0 course"
-date: 2026-12-03
+date: 2026-12-02
 tags: [stm32, embedded, bare-metal]
 ---
 
