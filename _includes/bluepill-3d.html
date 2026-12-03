@@ -11,6 +11,7 @@
 .bp-lab.tip{background:#ff9f1c;color:#111;pointer-events:none}
 .bp-bar{margin:.4em 0}
 .bp-bar button,.bp-bar label{font:inherit;font-size:.9em;margin-right:.5em;padding:.15em .6em;border:1px solid rgba(128,128,128,.6);background:transparent;color:inherit;cursor:pointer}
+.bp details{margin:.5em 0}.bp summary{cursor:pointer}.bp table.u{border-collapse:collapse;font-size:.9em}.bp table.u td{border:1px solid rgba(128,128,128,.4);padding:.15em .5em}.bp table.u tr.hl td{background:#ff9f1c;color:#111}
 .bp-msg{position:absolute;left:10px;top:10px;color:#e8edf2;font:12px monospace}
 #bp-panel{margin:.8em 0;min-height:6em}
 #bp-panel h4{margin:.2em 0}
@@ -20,7 +21,7 @@
 .bp .r{padding:.35em 0;border-bottom:1px solid rgba(128,128,128,.3);cursor:pointer}
 .bp .r small{display:block;opacity:.7}
 </style>
-<div class="bp-bar"><button data-v="top">top</button><button data-v="angle">angle</button><button data-v="side">side</button><button data-v="under">underside</button><label><input type="checkbox" id="bp-lt" checked> annotations</label></div>
+<div class="bp-bar"><button data-v="top">top</button><button data-v="angle">angle</button><button data-v="side">side</button><button data-v="under">underside</button> <button data-net="3V3">3V3 net</button><button data-net="GND">GND net</button><button data-net="5V">5V net</button><label><input type="checkbox" id="bp-lt" checked> annotations</label></div>
 <div class="bp-view" id="bp-view"><div class="bp-msg" id="bp-msg">loading 3d model...</div></div>
 <div id="bp-panel">drag to rotate, scroll or pinch to zoom, click any pin (header, swd, boot jumpers, reset, led) to see what it does and what it is wired to.</div>
 <input type="text" id="bp-q" placeholder="datasheet lookup: pa9, usart1, tim2, adc, i2c, boot...">
@@ -35,13 +36,13 @@ var C=["VBAT|backup battery supply","PC13|TAMPER-RTC; on-board led","PC14|OSC32_
 var LEFT=["VBAT","PC13","PC14","PC15","PA0","PA1","PA2","PA3","PA4","PA5","PA6","PA7","PB0","PB1","PB10","PB11","NRST","3V3","GND","GND"],
 RIGHT=["3V3","GND","5V","PB9","PB8","PB7","PB6","PB5","PB4","PB3","PA15","PA12","PA11","PA10","PA9","PA8","PB15","PB14","PB13","PB12"],
 YS=[22.46,19.91,17.36,14.81,12.26,9.71,7.16,4.63,2.1,-0.49,-3.04,-5.59,-8.14,-10.69,-13.24,-15.79,-18.34,-20.89,-23.44,-25.99];
-var PART={PC13:[3.3,15.4,10.6],PC14:[0,11.7,11],PC15:[0,11.7,11],PD0:[0,7.4,11.6],PD1:[0,7.4,11.6],PA11:[0,-25.5,11.5],PA12:[0,-25.5,11.5],NRST:[3.2,-16.7,12.4],PB2:[-1.2,-16.7,10.6],BOOT0:[-3.76,-16.7,10.6]};
+var PART={PC13:[2.54,15.3,10.6],PC14:[-2.24,10.1,10.8],PC15:[2.24,10.1,10.8],PA11:[0,-23.1,11.2],PA12:[0,-23.1,11.2],NRST:[3.24,-16.66,12.4],PB2:[-1.2,-16.7,10.6],BOOT0:[-3.76,-16.7,10.6]};
 var X={PC13:["on-board LED (its other side goes to 3V3 through a resistor, so the led is on when the pin is low)","backup-domain pin: 3 mA and 2 MHz at most. do not power loads from it."],
-PC14:["32.768 kHz crystal Y1 (OSC32_IN)","the crystal loads this pin and it has the same weak drive as PC13."],
-PC15:["32.768 kHz crystal Y1 (OSC32_OUT)","the crystal loads this pin and it has the same weak drive as PC13."],
-PD0:["8 MHz crystal Y2 (OSC_IN), not on any header",""],PD1:["8 MHz crystal Y2 (OSC_OUT), not on any header",""],
-PA11:["micro-usb D-","shared with usb. avoid it as gpio while a cable is plugged in."],
-PA12:["micro-usb D+ and the pull-up resistor R10","R10 differs between clones (1.5 k is right). a wrong value breaks usb enumeration."],
+PC14:["32.768 kHz crystal Y1, one of its two terminals (OSC32_IN)","the crystal loads this pin and it has the same weak drive as PC13."],
+PC15:["32.768 kHz crystal Y1, the other terminal (OSC32_OUT)","the crystal loads this pin and it has the same weak drive as PC13."],
+PD0:["8 MHz crystal Y2, one terminal (OSC_IN), not on any header",""],PD1:["8 MHz crystal Y2, the other terminal (OSC_OUT), not on any header",""],
+PA11:["micro-USB pin 2 (D-)","shared with usb. avoid it as gpio while a cable is plugged in."],
+PA12:["micro-USB pin 3 (D+), plus pull-up resistor R10 to 3V3","R10 differs between clones (1.5 k is right). a wrong value breaks usb enumeration."],
 NRST:["reset button RESET1, which pulls it to GND","a low pulse resets the chip. debuggers can drive it too."],
 PA13:["SWD header, pin SWDIO","keep it free if you want to flash and debug over swd."],
 PA14:["SWD header, pin SWCLK","keep it free if you want to flash and debug over swd."],
@@ -65,57 +66,83 @@ function chipOf(a){for(var n=1;n<=48;n++)if(nm(n)==a&&!/^V(SS|DD)/.test(a))retur
 function lead(n){var c=[0,-1.71],r=4.95,s=Math.floor((n-1)/12),k=(n-1)%12,q=[[c[0],c[1]+r],[c[0]-r,c[1]],[c[0],c[1]-r],[c[0]+r,c[1]]],a=q[s],b=q[(s+1)%4],u=(0.75+0.5*k)/7,mx=(a[0]+b[0])/2-c[0],my=(a[1]+b[1])/2-c[1],l=Math.hypot(mx,my);
 return[a[0]+(b[0]-a[0])*u+mx/l*0.9,a[1]+(b[1]-a[1])*u+my/l*0.9,10]}
 var pins=[];
-LEFT.forEach(function(a,i){pins.push({id:"L"+i,name:a,kind:"hdr",pos:[-7.62,YS[i],11.4],lab:[-12.2,YS[i],9.5],al:"r",box:[2.4,2.4,5,-7.62,YS[i],9.3],side:"left",idx:i})});
-RIGHT.forEach(function(a,i){pins.push({id:"R"+i,name:a,kind:"hdr",pos:[7.62,YS[i],11.4],lab:[12.2,YS[i],9.5],al:"l",box:[2.4,2.4,5,7.62,YS[i],9.3],side:"right",idx:i})});
-[["GND",-3.81,0],["PA14",-1.27,37],["PA13",1.27,34],["3V3",3.81,0]].forEach(function(s,i){pins.push({id:"S"+i,name:s[0],kind:"swd",pos:[s[1],23,11.3],lab:[s[1],29.4,11],al:"c",box:[1.4,8,1.4,s[1],24.9,10.9],chip:s[2]})});
+function pw(a){return a=="3V3"||a=="GND"||a=="5V"?a:undefined}
+LEFT.forEach(function(a,i){pins.push({id:"L"+i,name:a,kind:"hdr",net:pw(a),pos:[-7.62,YS[i],11.4],lab:[-12.2,YS[i],9.5],al:"r",box:[2.4,2.4,5,-7.62,YS[i],9.3],side:"left",idx:i})});
+RIGHT.forEach(function(a,i){pins.push({id:"R"+i,name:a,kind:"hdr",net:pw(a),pos:[7.62,YS[i],11.4],lab:[12.2,YS[i],9.5],al:"l",box:[2.4,2.4,5,7.62,YS[i],9.3],side:"right",idx:i})});
+[["GND",-3.81,0],["PA14",-1.27,37],["PA13",1.27,34],["3V3",3.81,0]].forEach(function(s,i){pins.push({id:"S"+i,name:s[0],kind:"swd",net:pw(s[0]),pos:[s[1],23,11.3],lab:[s[1],29.4,11],al:"c",box:[1.4,8,1.4,s[1],24.9,10.9],chip:s[2]})});
 [["BOOT0",-3.76,44],["PB2",-1.2,20]].forEach(function(s,i){pins.push({id:"B"+i,name:s[0],kind:"part",pos:[s[1],-16.7,10.8],lab:[s[1],-12,11],al:"c",box:[2.2,6.5,2.5,s[1],-16.7,11],chip:s[2],txt:s[0]=="PB2"?"BOOT1":"BOOT0"})});
-pins.push({id:"RST",name:"NRST",kind:"part",pos:[3.2,-16.7,12.4],lab:[8.2,-16.7,13],al:"l",box:[5.5,5.5,4,3.2,-16.7,11],chip:7,txt:"RESET"});
-pins.push({id:"LED",name:"PC13",kind:"part",pos:[3.3,15.4,10.6],lab:[5.2,15.4,11],al:"l",box:[2.2,2.2,2,3.3,15.4,10.6],chip:2,txt:"LED"});
-pins.forEach(function(p){if(p.kind=="hdr"){p.chip=chipOf(p.name)}});
+pins.push({id:"RST",name:"NRST",kind:"part",pos:[3.24,-16.66,12.4],lab:[8.2,-16.7,13],al:"l",box:[5.5,5.5,4,3.24,-16.66,11],chip:7,txt:"RESET"});
+pins.push({id:"LED",name:"PC13",kind:"part",pos:[2.54,15.3,10.6],lab:[4.7,15.3,11],al:"l",box:[2.8,1.8,2,2.54,15.3,10.6],chip:2,txt:"LED"});
+pins.push({id:"PWR",name:"PWR LED",kind:"part",pos:[-2.56,15.3,10.6],lab:[-4.7,15.3,11],al:"r",box:[2.8,1.8,2,-2.56,15.3,10.6],chip:0,doc:"pwr",conn:"3V3 through a resistor on one side, GND on the other"});
+pins.push({id:"Y1",name:"Y1",kind:"part",pos:[0,11.7,11],lab:[3.7,11.7,11],al:"l",box:[6.2,3.2,3,0,11.7,10.6],chip:0,multi:[3,4],ends:[[-2.24,10.1,10.8],[2.24,10.1,10.8]],txt:"32.768k",doc:"xt32",conn:"chip pin 3 (PC14, OSC32_IN) and chip pin 4 (PC15, OSC32_OUT)"});
+pins.push({id:"Y2",name:"Y2",kind:"part",pos:[0,7.1,11.6],lab:[0,4.7,11],al:"c",box:[10.4,4.2,3.5,0,7.1,10.8],chip:0,multi:[5,6],ends:[[-4.2,7.1,11.2],[4.2,7.1,11.2]],txt:"8 MHz",doc:"xt8",conn:"chip pin 5 (PD0, OSC_IN) and chip pin 6 (PD1, OSC_OUT)"});
+pins.push({id:"USB",name:"USB",kind:"part",pos:[0,-23.1,11.2],lab:[0,-29.8,12],al:"c",box:[7.5,6,4,0,-25.5,11],chip:0,multi:[32,33],txt:"micro-USB",doc:"usb",conn:"chip pin 32 (PA11, D-) and chip pin 33 (PA12, D+); 5V and GND as listed below"});
+pins.forEach(function(p){if(p.kind=="hdr")p.chip=chipOf(p.name)});
+function P(id){return pins.filter(function(p){return p.id==id})[0].pos}
 var view=document.getElementById("bp-view"),msg=document.getElementById("bp-msg"),panel=document.getElementById("bp-panel");
 var W=function(){return view.clientWidth},H=function(){return view.clientHeight};
 var R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(W(),H());view.appendChild(R.domElement);
 var scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,W()/H(),1,600);cam.up.set(0,0,1);
 scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.85));var dl=new THREE.DirectionalLight(0xffffff,0.9);dl.position.set(-30,-40,80);scene.add(dl);var dl2=new THREE.DirectionalLight(0xffffff,0.35);dl2.position.set(40,30,-30);scene.add(dl2);
 var ctl=new THREE.OrbitControls(cam,R.domElement);ctl.target.set(0,-1,9.5);ctl.enableDamping=false;ctl.addEventListener("change",draw);
-var model=new THREE.Group(),hits=[],labs=[],sel=null,overlay=new THREE.Group();scene.add(model,overlay);
+var model=new THREE.Group(),hits=[],labs=[],sel=null,overlay=new THREE.Group(),tips=[];scene.add(model,overlay);
 function fit(dir){var f=cam.fov*Math.PI/360,a=W()/H(),d=Math.max(31/Math.tan(f),24/(Math.tan(f)*a))*1.05;cam.position.set(ctl.target.x+dir[0]*d,ctl.target.y+dir[1]*d,ctl.target.z+dir[2]*d);cam.lookAt(ctl.target);ctl.update();draw()}
 var VIEWS={top:[0,-0.08,1],angle:[0,-0.62,0.78],side:[0.95,-0.15,0.2],under:[0,-0.3,-1]};
-document.querySelectorAll(".bp-bar button").forEach(function(b){b.onclick=function(){var v=VIEWS[b.dataset.v];fit(v)}});
+document.querySelectorAll(".bp-bar button[data-v]").forEach(function(b){b.onclick=function(){fit(VIEWS[b.dataset.v])}});
+document.querySelectorAll(".bp-bar button[data-net]").forEach(function(b){b.onclick=function(){show({net:b.dataset.net,name:b.dataset.net})}});
 function mk(txt,cls,fn){var d=document.createElement("div");d.className="bp-lab "+(cls||"");d.innerHTML=txt;if(fn)d.onclick=fn;view.appendChild(d);return d}
-pins.forEach(function(p){var n=p.chip,t=p.txt?p.txt:(n?tag(n):""),nmz=p.name;if(p.kind=="hdr"&&!n)t="";if(p.name=="PC13"&&p.kind=="hdr")t="LED";if(p.name=="NRST"&&p.kind=="hdr")t="RESET";
-p.el=mk("<b>"+nmz+"</b>"+(t?" <i>"+t+"</i>":""),"",function(){show(p)});p.el.style.transform="translate(-999px,-999px)";labs.push(p);
+pins.forEach(function(p){var n=p.chip,t=p.txt?p.txt:(n?tag(n):"");if(p.kind=="hdr"&&!n)t="";if(p.name=="PC13"&&p.kind=="hdr")t="LED";if(p.name=="NRST"&&p.kind=="hdr")t="RESET";
+p.el=mk("<b>"+p.name+"</b>"+(t?" <i>"+t+"</i>":""),"",function(){show(p)});p.el.style.transform="translate(-999px,-999px)";labs.push(p);
 var m=new THREE.Mesh(new THREE.BoxGeometry(p.box[0],p.box[1],p.box[2]),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));m.position.set(p.box[3],p.box[4],p.box[5]);m.userData.p=p;scene.add(m);hits.push(m)});
-var tip=mk("","tip");tip.style.display="none";var tipPos=null;
-var OR=new THREE.MeshBasicMaterial({color:0xff9f1c,depthTest:false});
-function route(a,b,h){var pts=[new THREE.Vector3(a[0],a[1],a[2]),new THREE.Vector3(a[0],a[1],h),new THREE.Vector3(b[0],b[1],h),new THREE.Vector3(b[0],b[1],b[2])],cp=new THREE.CurvePath();for(var i=0;i<3;i++)cp.add(new THREE.LineCurve3(pts[i],pts[i+1]));
-var m=new THREE.Mesh(new THREE.TubeGeometry(cp,60,0.17,6,false),OR);m.renderOrder=5;overlay.add(m)}
-function ball(a,r){var m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),OR);m.position.set(a[0],a[1],a[2]);m.renderOrder=6;overlay.add(m)}
-function esc(s){return s}
-function where(p,n){var o=[];if(p.kind=="hdr")o.push((p.side=="left"?"left":"right")+" header, "+(p.idx+1)+(["st","nd","rd"][p.idx]||"th")+" from the top (silkscreen "+p.name.replace(/^P/,"")+")");
-if(p.kind=="swd")o.push("4-pin SWD header at the top edge");
-return o}
-function show(p){sel=p;while(overlay.children.length)overlay.remove(overlay.children[0]);var n=p.chip,name=n?nm(n):p.name,h="",ld=null;
-if(n){ld=lead(n);if(Math.hypot(p.pos[0]-ld[0],p.pos[1]-ld[1])>0.5)route(p.pos,ld,15);var ex=PART[name];if(ex&&p.kind=="hdr")route(ld,ex,17);ball(p.pos,0.8);ball(ld,0.55);tipPos=ld;tip.innerHTML="chip pin "+n;tip.style.display=""}
-else{tipPos=null;tip.style.display="none";ball(p.pos,0.8)}
-labs.forEach(function(q){q.el.classList.toggle("on",q==p)});
-var inf=n?info(n,p):'<h4>'+p.name+'</h4><p>'+POW[p.name]+'</p>';
-panel.innerHTML=inf;draw()}
+var MT={};function mat(c){return MT[c]||(MT[c]=new THREE.MeshBasicMaterial({color:c,depthTest:false}))}
+function tipAt(pos,txt){tips.push({el:mk(txt,"tip"),pos:pos})}
+function clearOv(){while(overlay.children.length)overlay.remove(overlay.children[0]);tips.forEach(function(t){t.el.remove()});tips=[]}
+function route(a,b,h,c){var pts=[new THREE.Vector3(a[0],a[1],a[2]),new THREE.Vector3(a[0],a[1],h),new THREE.Vector3(b[0],b[1],h),new THREE.Vector3(b[0],b[1],b[2])],cp=new THREE.CurvePath();for(var i=0;i<3;i++)cp.add(new THREE.LineCurve3(pts[i],pts[i+1]));
+var m=new THREE.Mesh(new THREE.TubeGeometry(cp,60,0.17,6,false),mat(c||0xff9f1c));m.renderOrder=5;overlay.add(m)}
+function ball(a,r,c){var m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat(c||0xff9f1c));m.position.set(a[0],a[1],a[2]);m.renderOrder=6;overlay.add(m)}
+function det(t,b,o){return"<details"+(o?" open":"")+"><summary>"+t+"</summary>"+b+"</details>"}
+var UR=[["1","VBUS","5V rail",""],["2","D-","PA11","PA11"],["3","D+","PA12, plus pull-up R10 to 3V3","PA12"],["4","ID","GND (tied to ground on this board)",""],["5","GND","GND",""],["shell","","GND",""]];
+function usb(h){return'<table class="u">'+UR.map(function(r){return"<tr"+(r[3]&&r[3]==h?' class="hl"':"")+"><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+"</td></tr>"}).join("")+"</table><p>pin numbers follow the usb spec. the data pair goes straight to the chip (PA11 is D-, PA12 is D+). the 1.5 k pull-up R10 from D+ to 3V3 is how the host learns a full-speed device is attached. the individual contacts are not marked in the 3d view because the model does not show which end is pin 1.</p>"}
+var DOCS={usb:["micro-usb wiring, pin by pin",usb],
+xt32:["how the 32.768 khz crystal works",function(){return"<p><b>what it is.</b> a watch crystal. inside the chip there is a small inverting amplifier with PC14 as its input and PC15 as its output. the crystal sits between the two pins, and each pin has a small capacitor to GND. at its resonant frequency the crystal feeds the output back to the input with the right phase, so the loop oscillates at exactly 32768 hz.</p><p><b>why 32.768 khz.</b> it is 2^15, so a 15-stage binary divider gives exactly 1 hz. the rtc uses it for seconds, calendar and alarms, and it can keep running from the VBAT pin when the main supply is off.</p><p><b>the other two pads.</b> a crystal is a two-terminal part, but this package has 4 pads. typically two are the crystal (these go to PC14 and PC15) and the other two are no-connect or tied to ground for the metal lid. so a continuity test finding them floating, or beeping to GND, is normal. the lines drawn here land on two pads, but the traces run underneath, so which pad is PC14 and which is PC15 is a guess.</p><p>if you never enable this oscillator, PC14 and PC15 work as gpio, but the crystal still loads them and they are weak outputs.</p>"}],
+xt8:["how the 8 mhz crystal works",function(){return"<p><b>what it is.</b> a crystal between PD0 (OSC_IN) and PD1 (OSC_OUT), with a load capacitor from each pin to GND (typically around 20 pf, the value depends on the board). the same amplifier-plus-crystal loop as the 32 khz one.</p><p><b>what it does.</b> it is the HSE clock. the pll multiplies it (x9 gives 72 mhz). after reset the chip runs on its internal 8 mhz rc oscillator (HSI), which is less accurate, so your code has to switch on HSE and wait for it to start. usb needs the accurate clock, which on the F103 comes from the pll fed by this crystal.</p><p>PD0 and PD1 are not on any header. the crystal is symmetrical, so which end goes to which pin does not matter electrically, and the model cannot show it: the lines are drawn to the two ends as a guess.</p>"}],
+led13:["the led on PC13",function(){return"<p>the led sits between 3V3 (through a resistor) and PC13, so the pin sinks the current: <b>low = on, high = off</b>. at reset PC13 is a floating input, so the led is off until your code configures the pin. PC13 is in the backup domain: about 3 ma and 2 mhz at most.</p><p>a continuity test is misleading here: the led's pad on the PC13 side is a direct trace, but the other pad goes through the resistor, and the led only conducts in one direction.</p>"}],
+pwr:["the power led",function(){return"<p>3V3 &rarr; resistor &rarr; led &rarr; GND. it lights whenever the 3.3 v rail is present, independent of the chip. if it is dark, the rail is dead.</p>"}]};
+var TT={usb:"micro-USB connector",xt32:"Y1, 32.768 kHz crystal",xt8:"Y2, 8 MHz crystal",pwr:"PWR LED"};
+function doc(k,h,o){var d=DOCS[k];return det(d[0],d[1](h),o)}
+var DK={PA11:"usb",PA12:"usb",PC14:"xt32",PC15:"xt32",PD0:"xt8",PD1:"xt8",PC13:"led13"};
+function where(p){var o=[];if(p.kind=="hdr")o.push((p.side=="left"?"left":"right")+" header, "+(p.idx+1)+(["st","nd","rd"][p.idx]||"th")+" from the top (silkscreen "+p.name.replace(/^P/,"")+")");if(p.kind=="swd")o.push("4-pin SWD header at the top edge");return o}
 function info(n,p){var a=nm(n),t=toks(n),x=X[a]||["",""],h="<h4>"+a+" &middot; chip pin "+n+" (LQFP48)</h4>",li=[],cn=[];
-if(/^P[A-D]\d+$/.test(a)){li.push("<li><code>GPIO</code> input, output, open-drain, interrupt on EXTI line "+a.replace(/^P[A-D]/,"")+(NFT.test(a)?"; 3.3 V only":"; 5 V tolerant while digital")+"</li>")}
+if(/^P[A-D]\d+$/.test(a))li.push("<li><code>GPIO</code> input, output, open-drain, interrupt on EXTI line "+a.replace(/^P[A-D]/,"")+(NFT.test(a)?"; 3.3 V only":"; 5 V tolerant while digital")+"</li>");
 t.forEach(function(k){for(var i=0;i<UC.length;i++)if(UC[i][0].test(k[0])){li.push("<li><code>"+k[0]+"</code>"+(k[1]?" (only after AFIO remap)":"")+" "+UC[i][1]+"</li>");return}});
 h+="<b>use cases</b><ul>"+li.join("")+"</ul>";
-where(p,n).forEach(function(s){cn.push(s)});cn.push("STM32F103C8T6 pin "+n+" ("+a+")");if(p.kind=="part"||p.kind=="swd"||p.kind=="hdr"){var o=pins.filter(function(q){return q.chip==n&&q!=p&&q.kind=="hdr"});o.forEach(function(q){cn.push("also on the "+q.side+" header")})}
+where(p).forEach(function(s){cn.push(s)});cn.push("STM32F103C8T6 pin "+n+" ("+a+")");pins.filter(function(q){return q.chip==n&&q!=p&&q.kind=="hdr"}).forEach(function(q){cn.push("also on the "+q.side+" header")});
 if(x[0])cn.push(x[0]);
 h+="<b>connected to</b><ul><li>"+cn.join("</li><li>")+"</li></ul>";
 if(x[1])h+='<p class="w"><b>watch out:</b> '+x[1]+"</p>";
+if(DK[a])h+=doc(DK[a],a,0);
 return h}
+var NC={"3V3":0xff6b6b,GND:0xb8c4d0,"5V":0xffd23f},NH={"3V3":14,GND:16.5,"5V":19};
+function netPts(k){if(k=="3V3")return[P("S3"),P("L17"),P("R0"),lead(24),lead(36),lead(48),lead(9),[-3.76,-14.1,10.8],[-1.2,-14.1,10.8],P("LED"),P("PWR")];
+if(k=="GND")return[P("S0"),P("L18"),P("L19"),P("R1"),lead(23),lead(35),lead(47),lead(8),[-3.76,-19.2,10.8],[-1.2,-19.2,10.8],[0,-23.1,11.2],[3.24,-16.66,12.4],P("PWR")];
+return[P("R2"),[0,-23.1,11.2]]}
+function chain(pts){var r=[pts[0]],rest=pts.slice(1);while(rest.length){var l=r[r.length-1],bi=0,bd=1e9;rest.forEach(function(q,i){var d=Math.hypot(q[0]-l[0],q[1]-l[1]);if(d<bd){bd=d;bi=i}});r.push(rest.splice(bi,1)[0])}return r}
+var NT={"3V3":"<h4>3V3 rail</h4><p>3.3 v from the on-board regulator. in the view: the 3V3 pin on each header, the SWD 3V3 pin, chip VDD pins 24, 36, 48 and VDDA pin 9, the top row (the 1 side) of both boot jumpers, and the two leds (each through a resistor).</p><p>on this net but not in the 3d model: the regulator output and its capacitors, the decoupling capacitors at each VDD pin, and the R10 pull-up on usb D+.</p>",
+GND:"<h4>GND</h4><p>in the view: three header pins (two on the left header, one on the right), the SWD GND pin, chip VSS pins 23, 35, 47 and VSSA pin 8, the bottom row (the 0 side) of both boot jumpers, one side of the reset button, the power led (through its resistor), and the usb connector (pins 4 and 5 and the shell, as you measured).</p><p>not in the model: the crystal load capacitors and the decoupling capacitors.</p>",
+"5V":"<h4>5V</h4><p>the 5V pin on the right header is wired to usb pin 1 (VBUS) and on to the regulator input. it is not the chip supply: the chip runs at 3.3 v. over usb it is an output of about 5 v. you can feed 5 v in from outside, but not while a usb cable is also plugged in unless you know how your board handles that.</p>"};
+function showNet(k){var ch=chain(netPts(k));for(var i=0;i<ch.length-1;i++)route(ch[i],ch[i+1],NH[k],NC[k]);ch.forEach(function(q){ball(q,.6,NC[k])});panel.innerHTML=NT[k]}
+function show(p){sel=p;clearOv();labs.forEach(function(q){q.el.classList.toggle("on",q==p)});var n=p.chip;
+if(p.net){showNet(p.net)}
+else if(p.multi){p.multi.forEach(function(m,i){var ld=lead(m),st=p.ends?p.ends[i]:p.pos;route(st,ld,15+i*2.5);ball(ld,.55);ball(st,.5);tipAt(ld,"chip pin "+m+" ("+nm(m)+")")});panel.innerHTML="<h4>"+TT[p.doc]+"</h4><ul><li>"+p.conn+"</li></ul>"+doc(p.doc,"",1)}
+else if(n){var ld=lead(n);if(Math.hypot(p.pos[0]-ld[0],p.pos[1]-ld[1])>0.5)route(p.pos,ld,15);var ex=PART[nm(n)];if(ex&&p.kind=="hdr")route(ld,ex,17);ball(p.pos,.8);ball(ld,.55);tipAt(ld,"chip pin "+n);panel.innerHTML=info(n,p)}
+else{ball(p.pos,.8);panel.innerHTML="<h4>"+TT[p.doc]+"</h4><ul><li>"+p.conn+"</li></ul>"+doc(p.doc,"",1)}
+draw()}
 var V=new THREE.Vector3();
 function draw(){var w=W(),h=H(),on=document.getElementById("bp-lt").checked,below=cam.position.z<9;
 function place(el,pos,al,vis){V.set(pos[0],pos[1],pos[2]).project(cam);if(!vis||V.z>1){el.style.display="none";return}el.style.display="";
 el.style.transform="translate("+((V.x*.5+.5)*w)+"px,"+((-V.y*.5+.5)*h)+"px) translate("+(al=="r"?"-100%":al=="c"?"-50%":"0")+",-50%)"}
 labs.forEach(function(p){place(p.el,p.lab,p.al,(on||p==sel)&&!below)});
-if(tipPos)place(tip,[tipPos[0],tipPos[1],tipPos[2]+2.5],"c",!below);
+tips.forEach(function(t){place(t.el,[t.pos[0],t.pos[1],t.pos[2]+2.5],"c",!below)});
 R.render(scene,cam)}
 function load(buf){var dv=new DataView(buf),nV=dv.getUint32(4,true),nM=dv.getUint32(8,true),bb=[],i,o=36,ms=[],tot=0;
 for(i=0;i<6;i++)bb.push(dv.getFloat32(12+4*i,true));
@@ -137,7 +164,7 @@ var q=document.getElementById("bp-q"),res=document.getElementById("bp-res");
 q.oninput=function(){var s=q.value.trim().toLowerCase(),shown=0;res.innerHTML="";if(!s)return;
 for(var n=1;n<=48&&shown<12;n++){if((nm(n)+" "+afs(n)+" "+C[n-1].split("|")[1]).toLowerCase().indexOf(s)<0)continue;shown++;
 var d=document.createElement("div");d.className="r";d.innerHTML="<b>"+nm(n)+"</b> (chip pin "+n+"): "+afs(n)+"<small>datasheet: find "+nm(n)+" in the pin definitions table; check its i/o level column before connecting 5 v.</small>";
-d.onclick=(function(n){return function(){var p=pins.filter(function(x){return x.chip==n&&x.kind=="hdr"})[0]||pins.filter(function(x){return x.chip==n})[0]||{id:"c"+n,name:nm(n),kind:"chip",pos:lead(n),chip:n};show(p);view.scrollIntoView({block:"center"})}})(n);res.appendChild(d)}
+d.onclick=(function(n){return function(){var p=pins.filter(function(x){return x.chip==n&&x.kind=="hdr"})[0]||pins.filter(function(x){return x.multi&&x.multi.indexOf(n)>=0})[0]||pins.filter(function(x){return x.chip==n})[0]||{id:"c"+n,name:nm(n),kind:"chip",pos:lead(n),chip:n};show(p);view.scrollIntoView({block:"center"})}})(n);res.appendChild(d)}
 if(!shown)res.textContent="nothing matches, try a peripheral like usart2."};
 })();
 </script>

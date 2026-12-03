@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "bare metal on a blue pill, following an stm32f0 course"
-date: 2026-12-02
+date: 2026-12-03
 tags: [stm32, embedded, bare-metal]
 ---
 
@@ -20,7 +20,7 @@ the chip has 48 pins and the board brings out most of them to two 20-pin headers
 
 ## the pins, in 3d
 
-this is the tinkercad blue pill model. every label sits next to its pin, and clicking one draws the connection to the chip lead (and to the led, crystal, usb or button when there is one) and lists what the pin can do.
+this is the tinkercad blue pill model. every label sits next to its pin. click a header pin to draw its connection to the chip lead and see what it can do. click the crystals, the micro-usb connector, the leds or the reset and boot parts to see how they are wired, and use the 3V3, GND and 5V buttons to light up each power net.
 
 {% include bluepill-3d.html %}
 
@@ -36,7 +36,7 @@ three documents matter, in this order:
 
 use the search box under the 3d model for step one: type `pa9` or `usart1` and it shows the functions on that pin. then open the datasheet at the same row.
 
-## the f0 course on an f1
+## the f0 course on an f1: what changes
 
 the course will not run unchanged. the core is different (m0 vs m3), but what actually breaks your code is the peripherals:
 
