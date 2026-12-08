@@ -26,4 +26,6 @@ this is a work in progress but i decided to put this up here for now.
 - https://rincon-mora.gatech.edu/spice/ this list of spice code from [Prof. Gabriel A. Rincón-Mora](http://rincon-mora.gatech.edu/) from Georgia Tech
 - https://github.com/pfalstad/circuitjs1 by Paul Falstad
 
+<div class="spice-lab-fullwidth">
 {% include spice-lab.html %}
+</div>
