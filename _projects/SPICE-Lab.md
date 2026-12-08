@@ -1,6 +1,6 @@
 ---
 layout: project
-title: SPICE Lab
+title: SPICE-Lab
 date: 2026-12-09
 description: turn spice code into schematics then watch it work using circuitJS
 tags:
