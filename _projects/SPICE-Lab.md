@@ -27,5 +27,11 @@ this is a work in progress but i decided to put this up here for now.
 - https://github.com/pfalstad/circuitjs1 by Paul Falstad
 
 <div class="spice-lab-fullwidth">
-{% include spice-lab.html %}
+  <iframe
+    src="{{ '/assets/spice-lab.html' | relative_url }}"
+    title="SPICE Lab"
+    style="width: 100%; height: 90vh; min-height: 700px; border: none; border-radius: 12px; display: block;"
+    loading="lazy"
+    allowfullscreen
+  ></iframe>
 </div>
