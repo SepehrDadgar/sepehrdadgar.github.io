@@ -546,17 +546,3 @@ pre code.hljs {
     box-sizing: border-box;
 }
 
-.spice-lab-fullwidth {
-  margin-left: calc(-1 * var(--wrapper-padding, 1.5rem));
-  margin-right: calc(-1 * var(--wrapper-padding, 1.5rem));
-  width: calc(100% + 2 * var(--wrapper-padding, 1.5rem));
-}
-
-.spice-lab-fullwidth iframe {
-  width: 100%;
-  height: min(90vh, 1100px);
-  min-height: 680px;
-  border: none;
-  border-radius: 12px;
-  box-shadow: 0 4px 24px rgba(0,0,0,.08);
-}
